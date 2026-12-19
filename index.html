@@ -161,6 +161,7 @@
           <tr><td>性別</td><td id="li-gender"></td></tr>
           <tr><td>類別</td><td id="li-cat"></td></tr>
           <tr><td>描述</td><td id="li-desc"></td></tr>
+          <tr id="li-color-row"><td>顏色</td><td id="li-color"></td></tr>
           <tr><td>尺碼</td><td id="li-size"></td></tr>
           <tr><td>價格</td><td id="li-price" class="info-price"></td></tr>
         </table>
@@ -170,6 +171,10 @@
       <div class="order-box" id="orderBox">
         <div class="order-title">我要購買</div>
         <div class="order-sel">
+          <div id="ordColorWrap">
+            <label for="ordColor">顏色</label>
+            <select id="ordColor"></select>
+          </div>
           <div id="ordSizeWrap">
             <label for="ordSize">尺碼</label>
             <select id="ordSize"></select>
@@ -181,7 +186,7 @@
             </select>
           </div>
         </div>
-        <label for="ordNote">備註（請填顏色，參考上方描述）</label>
+        <label for="ordNote" id="ordNoteLabel">備註（請填顏色，參考上方描述）</label>
         <input id="ordNote" type="text" maxlength="50" placeholder="例：黑色">
 
         <div class="order-step">
@@ -316,6 +321,9 @@
       document.getElementById('li-gender').textContent  = item.gender;
       document.getElementById('li-cat').textContent     = item.category;
       document.getElementById('li-desc').textContent    = item.desc;
+      const colors = splitColors(item.color);
+      document.getElementById('li-color').textContent   = colors.join('、');
+      document.getElementById('li-color-row').style.display = colors.length ? '' : 'none';
       document.getElementById('li-size').textContent    = item.size;
       document.getElementById('li-price').textContent   = '$' + item.price;
 
@@ -385,8 +393,31 @@
     // 是否有貨由客服回覆成交或不成交。
     let orderItem = null;
 
+    // 顏色欄：空白（或逗號、頓號）分隔，如「黑 白 粉」
+    function splitColors(color) {
+      const list = String(color || '').split(/[\s,，、]+/).filter(Boolean);
+      return list.filter(function (c, i) { return list.indexOf(c) === i; });
+    }
+
+    function fillSelect(sel, values) {
+      sel.innerHTML = '';
+      values.forEach(function (v) {
+        const opt = document.createElement('option');
+        opt.textContent = v;
+        sel.appendChild(opt);
+      });
+    }
+
     function orderOpen(item) {
       orderItem = item;
+      const colors = splitColors(item.color);
+      fillSelect(document.getElementById('ordColor'), colors);
+      document.getElementById('ordColorWrap').style.display = colors.length ? '' : 'none';
+      // 有顏色選單 → 備註選填；沒有 → 提醒在備註填顏色
+      document.getElementById('ordNoteLabel').textContent =
+        colors.length ? '備註（選填）' : '備註（請填顏色，參考上方描述）';
+      document.getElementById('ordNote').placeholder = colors.length ? '其他需求' : '例：黑色';
+
       const nums = (String(item.size).match(/\d+/g) || []).map(Number);
       const sizes = nums.filter(function (n, i) { return nums.indexOf(n) === i; })
                         .sort(function (a, b) { return a - b; });
@@ -401,12 +432,15 @@
     function orderText() {
       const it   = orderItem;
       const qty  = Number(document.getElementById('ordQty').value);
+      const colorShown = document.getElementById('ordColorWrap').style.display !== 'none';
+      const color = document.getElementById('ordColor').value;
       const sizeShown = document.getElementById('ordSizeWrap').style.display !== 'none';
       const size = document.getElementById('ordSize').value;
       const note = document.getElementById('ordNote').value.trim();
       const price = Number(it.price);
       const lines = ['【購買】貨號 ' + it.id];
-      lines.push((sizeShown ? '尺碼：' + size + '　' : '') + '數量：' + qty);
+      lines.push((colorShown ? '顏色：' + color + '　' : '') +
+                 (sizeShown  ? '尺碼：' + size  + '　' : '') + '數量：' + qty);
       if (note) lines.push('備註：' + note);
       lines.push(isNaN(price) ? '單價 $' + it.price
                               : '單價 $' + price + '　小計 $' + price * qty);
@@ -448,7 +482,7 @@
       return ok;
     }
 
-    ['ordSize', 'ordQty'].forEach(function (id) {
+    ['ordColor', 'ordSize', 'ordQty'].forEach(function (id) {
       document.getElementById(id).addEventListener('change', orderDraw);
     });
     document.getElementById('ordNote').addEventListener('input', orderDraw);
