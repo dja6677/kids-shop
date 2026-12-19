@@ -87,6 +87,43 @@
     .info-table td:last-child  { color: #333; }
     .info-price { color: #ff4d4d !important; font-weight: bold; font-size: 20px; }
 
+    /* ── 通知購買（獨立模組，可整塊移除）── */
+    .order-box { margin-top: 12px; background: white; border-radius: 10px; padding: 15px; }
+    .order-title { font-size: 16px; font-weight: bold; color: #333; margin-bottom: 10px; }
+    .order-sel { display: flex; gap: 10px; margin-bottom: 10px; }
+    .order-sel > div { flex: 1; min-width: 0; }
+    .order-box label { display: block; font-size: 13px; color: #888; margin-bottom: 4px; }
+    .order-box select, .order-box input {
+      width: 100%; height: 42px; padding: 0 10px; font-size: 16px;
+      border: 1px solid #ddd; border-radius: 8px; background: white; color: #333;
+    }
+    .order-step { border: 1px solid #eee; border-radius: 10px; padding: 12px; margin-top: 12px; }
+    .order-step h3 { margin: 0 0 8px; font-size: 15px; color: #333; }
+    .order-step h3 span {
+      display: inline-block; width: 22px; height: 22px; line-height: 22px; text-align: center;
+      border-radius: 50%; background: #ff4d4d; color: white; font-size: 13px; margin-right: 6px;
+    }
+    .order-step p { margin: 0 0 10px; font-size: 14px; color: #555; }
+    .order-text {
+      white-space: pre-wrap; word-break: break-all; margin: 0 0 10px;
+      background: #fff3f3; border-radius: 8px; padding: 10px;
+      font: 14px/1.6 "Microsoft JhengHei", sans-serif; color: #333; user-select: all;
+    }
+    .order-btn {
+      display: block; width: 100%; height: 46px; line-height: 46px; text-align: center;
+      border: none; border-radius: 10px; font-size: 16px; font-weight: bold;
+      color: white; cursor: pointer; text-decoration: none;
+    }
+    .order-copy { background: #ff4d4d; }
+    .order-fb   { background: #0866ff; }
+    .order-msg  { min-height: 22px; margin-top: 6px; font-size: 14px; color: #ff4d4d; font-weight: bold; }
+
+    /* 提示訊息（如商品已下架）*/
+    #toast {
+      display: none; position: fixed; left: 50%; bottom: 30px; transform: translateX(-50%);
+      z-index: 300; background: rgba(0,0,0,0.75); color: white;
+      padding: 10px 18px; border-radius: 20px; font-size: 14px;
+    }
 
   </style>
 </head>
@@ -128,8 +165,41 @@
           <tr><td>價格</td><td id="li-price" class="info-price"></td></tr>
         </table>
       </div>
+
+      <!-- ── 通知購買（獨立模組，可整塊移除）── -->
+      <div class="order-box">
+        <div class="order-title">我要購買</div>
+        <div class="order-sel">
+          <div id="ordSizeWrap">
+            <label for="ordSize">尺碼</label>
+            <select id="ordSize"></select>
+          </div>
+          <div>
+            <label for="ordQty">數量</label>
+            <select id="ordQty">
+              <option>1</option><option>2</option><option>3</option><option>4</option><option>5</option>
+            </select>
+          </div>
+        </div>
+        <label for="ordNote">備註（請填顏色，參考上方描述）</label>
+        <input id="ordNote" type="text" maxlength="50" placeholder="例：黑色">
+
+        <div class="order-step">
+          <h3><span>1</span>複製購買內容</h3>
+          <pre class="order-text" id="ordText"></pre>
+          <button class="order-btn order-copy" id="ordCopy" type="button">複製內容</button>
+          <div class="order-msg" id="ordMsg" role="status"></div>
+        </div>
+        <div class="order-step">
+          <h3><span>2</span>私訊給 FB 客服</h3>
+          <p>請將複製的內容私訊給 FB 客服，<b>傳送即完成下單</b>（客服確認後回覆是否成交）。</p>
+          <a class="order-btn order-fb" href="https://m.me/Profect.two">私訊客服</a>
+        </div>
+      </div>
     </div>
   </div>
+
+  <div id="toast"></div>
 
   <script>
     const BATCH = 8;
@@ -159,6 +229,7 @@
           filtered = allProducts;
           rendered = 0;
           renderBatch();
+          openFromUrl();
         })
         .catch(function () {
           document.getElementById('loading').innerText = '載入失敗，請重新整理';
@@ -254,6 +325,8 @@
       document.getElementById('largeView').style.display = 'block';
       document.getElementById('largeView').scrollTop     = 0;
 
+      if (typeof orderOpen === 'function') orderOpen(item);   // 通知購買模組
+
       currentId = item.id;
       if (item.fileId) {
         const done = function () {
@@ -283,7 +356,100 @@
       window.scrollTo({ top: savedScroll, behavior: 'instant' });
     }
 
+    // ── 提示訊息 ──
+    function toast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.style.display = 'block';
+      clearTimeout(toast.timer);
+      toast.timer = setTimeout(function () { t.style.display = 'none'; }, 3000);
+    }
 
+    // ── 網址帶 ?item=貨號 → 直接開啟該商品詳情 ──
+    function itemUrl(id) {
+      return location.origin + location.pathname + '?item=' + encodeURIComponent(id);
+    }
+    function openFromUrl() {
+      const id = new URLSearchParams(location.search).get('item');
+      if (!id) return;
+      const item = allProducts.find(function (p) { return String(p.id) === id; });
+      if (item) openLarge(item);
+      else toast('商品 ' + id + ' 已下架或不存在');
+    }
+
+    // ════════ 通知購買（獨立模組，可整塊移除）════════
+    // 目前官網無庫存紀錄：客人選尺碼、數量即可送出「想買」，
+    // 是否有貨由客服回覆成交或不成交。
+    let orderItem = null;
+
+    function orderOpen(item) {
+      orderItem = item;
+      const nums = (String(item.size).match(/\d+/g) || []).map(Number);
+      const sizes = nums.filter(function (n, i) { return nums.indexOf(n) === i; })
+                        .sort(function (a, b) { return a - b; });
+      const sel = document.getElementById('ordSize');
+      sel.innerHTML = sizes.map(function (s) { return '<option>' + s + '</option>'; }).join('');
+      document.getElementById('ordSizeWrap').style.display = sizes.length ? '' : 'none';
+      document.getElementById('ordQty').value  = '1';
+      document.getElementById('ordNote').value = '';
+      orderDraw();
+    }
+
+    function orderText() {
+      const it   = orderItem;
+      const qty  = Number(document.getElementById('ordQty').value);
+      const sizeShown = document.getElementById('ordSizeWrap').style.display !== 'none';
+      const size = document.getElementById('ordSize').value;
+      const note = document.getElementById('ordNote').value.trim();
+      const price = Number(it.price);
+      const lines = ['【購買】貨號 ' + it.id];
+      lines.push((sizeShown ? '尺碼：' + size + '　' : '') + '數量：' + qty);
+      if (note) lines.push('備註：' + note);
+      lines.push(isNaN(price) ? '單價 $' + it.price
+                              : '單價 $' + price + '　小計 $' + price * qty);
+      lines.push('是否有貨以客服回覆為準');
+      lines.push(itemUrl(it.id));
+      return lines.join('\n');
+    }
+
+    function orderDraw() {
+      if (!orderItem) return;
+      document.getElementById('ordText').textContent = orderText();
+      document.getElementById('ordMsg').textContent  = '';
+    }
+
+    function orderCopy() {
+      const text = orderText();
+      const ok   = function () { document.getElementById('ordMsg').textContent = '已複製 ✓ 請按下方「私訊客服」'; };
+      const fail = function () { document.getElementById('ordMsg').textContent = '複製被擋：請長按上方內容手動複製'; };
+      if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(text).then(ok, function () { legacyCopy(text) ? ok() : fail(); });
+      } else {
+        legacyCopy(text) ? ok() : fail();
+      }
+    }
+
+    // 舊瀏覽器備援複製
+    function legacyCopy(text) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.opacity  = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      let ok = false;
+      try { ok = document.execCommand('copy'); } catch (e) {}
+      document.body.removeChild(ta);
+      return ok;
+    }
+
+    ['ordSize', 'ordQty'].forEach(function (id) {
+      document.getElementById(id).addEventListener('change', orderDraw);
+    });
+    document.getElementById('ordNote').addEventListener('input', orderDraw);
+    document.getElementById('ordCopy').addEventListener('click', orderCopy);
+    // ════════ 通知購買 結束 ════════
   </script>
 </body>
 </html>
