@@ -411,6 +411,7 @@
       lines.push(isNaN(price) ? '單價 $' + it.price
                               : '單價 $' + price + '　小計 $' + price * qty);
       lines.push('是否有貨以客服回覆為準');
+      lines.push('👇 點連結查看商品圖片，請核對是否正確');
       lines.push(itemUrl(it.id));
       return lines.join('\n');
     }
