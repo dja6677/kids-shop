@@ -167,7 +167,7 @@
       </div>
 
       <!-- ── 通知購買（獨立模組，可整塊移除）── -->
-      <div class="order-box">
+      <div class="order-box" id="orderBox">
         <div class="order-title">我要購買</div>
         <div class="order-sel">
           <div id="ordSizeWrap">
@@ -305,8 +305,11 @@
     }
 
     // ── 開啟大圖 ──
-    function openLarge(item) {
+    // fromLink = true：由 ?item= 連結開啟（客服核對用），不顯示「我要購買」
+    function openLarge(item, fromLink) {
       savedScroll = window.scrollY;
+      const box = document.getElementById('orderBox');
+      if (box) box.style.display = fromLink ? 'none' : '';
 
       document.getElementById('largeHeaderId').textContent = item.id;
       document.getElementById('li-id').textContent     = item.id;
@@ -373,7 +376,7 @@
       const id = new URLSearchParams(location.search).get('item');
       if (!id) return;
       const item = allProducts.find(function (p) { return String(p.id) === id; });
-      if (item) openLarge(item);
+      if (item) openLarge(item, true);
       else toast('商品 ' + id + ' 已下架或不存在');
     }
 
