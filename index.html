@@ -186,8 +186,8 @@
             </select>
           </div>
         </div>
-        <label for="ordNote" id="ordNoteLabel">備註（請填顏色，參考上方描述）</label>
-        <input id="ordNote" type="text" maxlength="50" placeholder="例：黑色">
+        <label for="ordNote" id="ordNoteLabel">備註（選填）</label>
+        <input id="ordNote" type="text" maxlength="50" placeholder="其他需求">
 
         <div class="order-step">
           <h3><span>1</span>複製購買內容</h3>
@@ -323,7 +323,7 @@
       document.getElementById('li-desc').textContent    = item.desc;
       const colors = splitColors(item.color);
       document.getElementById('li-color').textContent   = colors.join('、');
-      document.getElementById('li-color-row').style.display = colors.length ? '' : 'none';
+
       document.getElementById('li-size').textContent    = item.size;
       document.getElementById('li-price').textContent   = '$' + item.price;
 
@@ -393,10 +393,11 @@
     // 是否有貨由客服回覆成交或不成交。
     let orderItem = null;
 
-    // 顏色欄：空白（或逗號、頓號）分隔，如「黑 白 粉」
+    // 顏色欄：空白（或逗號、頓號）分隔，如「黑 白 粉」；空白視為一個顏色「版色」
     function splitColors(color) {
       const list = String(color || '').split(/[\s,，、]+/).filter(Boolean);
-      return list.filter(function (c, i) { return list.indexOf(c) === i; });
+      const uniq = list.filter(function (c, i) { return list.indexOf(c) === i; });
+      return uniq.length ? uniq : ['版色'];
     }
 
     function fillSelect(sel, values) {
@@ -412,11 +413,6 @@
       orderItem = item;
       const colors = splitColors(item.color);
       fillSelect(document.getElementById('ordColor'), colors);
-      document.getElementById('ordColorWrap').style.display = colors.length ? '' : 'none';
-      // 有顏色選單 → 備註選填；沒有 → 提醒在備註填顏色
-      document.getElementById('ordNoteLabel').textContent =
-        colors.length ? '備註（選填）' : '備註（請填顏色，參考上方描述）';
-      document.getElementById('ordNote').placeholder = colors.length ? '其他需求' : '例：黑色';
 
       const nums = (String(item.size).match(/\d+/g) || []).map(Number);
       const sizes = nums.filter(function (n, i) { return nums.indexOf(n) === i; })
