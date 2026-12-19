@@ -90,8 +90,33 @@
     /* ── 通知購買（獨立模組，可整塊移除）── */
     .order-box { margin-top: 12px; background: white; border-radius: 10px; padding: 15px; }
     .order-title { font-size: 16px; font-weight: bold; color: #333; margin-bottom: 10px; }
-    .order-sel { display: flex; gap: 10px; margin-bottom: 10px; }
-    .order-sel > div { flex: 1; min-width: 0; }
+    /* 分層選規格：顏色 → 尺碼（複選）→ 數量 */
+    .spec-label { font-size: 13px; color: #888; margin: 4px 0 6px; }
+    .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+    .chip {
+      position: relative; min-width: 52px; height: 38px; padding: 0 14px;
+      border: 1px solid #ddd; border-radius: 19px; background: white;
+      font-size: 15px; color: #333; cursor: pointer;
+    }
+    .chip.on  { border-color: #ff4d4d; color: #ff4d4d; font-weight: bold; background: #fff3f3; }
+    .chip.cur { border-color: #ff4d4d; background: #ff4d4d; color: white; font-weight: bold; }
+    .chip .badge {
+      position: absolute; top: -6px; right: -6px; min-width: 18px; height: 18px; line-height: 18px;
+      padding: 0 4px; border-radius: 9px; background: #333; color: white; font-size: 11px;
+    }
+    .spec-hint { font-size: 14px; color: #aaa; margin-bottom: 10px; }
+    .qty-row { display: flex; align-items: center; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid #f5f5f5; }
+    .qty-row .qn { font-size: 15px; color: #333; }
+    .stepper { display: flex; align-items: center; gap: 4px; }
+    .stepper button {
+      width: 36px; height: 36px; border: 1px solid #ddd; border-radius: 8px;
+      background: white; font-size: 18px; color: #333; cursor: pointer;
+    }
+    .stepper span { min-width: 30px; text-align: center; font-size: 16px; font-weight: bold; }
+    .pick-list { margin: 12px 0 10px; padding: 10px; background: #fafafa; border-radius: 8px; font-size: 14px; color: #333; }
+    .pick-list .row { display: flex; justify-content: space-between; padding: 3px 0; }
+    .pick-list .total { border-top: 1px solid #eee; margin-top: 6px; padding-top: 6px; font-weight: bold; color: #ff4d4d; }
+    .pick-list .empty { color: #aaa; text-align: center; }
     .order-box label { display: block; font-size: 13px; color: #888; margin-bottom: 4px; }
     .order-box select, .order-box input {
       width: 100%; height: 42px; padding: 0 10px; font-size: 16px;
@@ -170,22 +195,10 @@
       <!-- ── 通知購買（獨立模組，可整塊移除）── -->
       <div class="order-box" id="orderBox">
         <div class="order-title">我要購買</div>
-        <div class="order-sel">
-          <div id="ordColorWrap">
-            <label for="ordColor">顏色</label>
-            <select id="ordColor"></select>
-          </div>
-          <div id="ordSizeWrap">
-            <label for="ordSize">尺碼</label>
-            <select id="ordSize"></select>
-          </div>
-          <div>
-            <label for="ordQty">數量</label>
-            <select id="ordQty">
-              <option>1</option><option>2</option><option>3</option><option>4</option><option>5</option>
-            </select>
-          </div>
-        </div>
+        <div class="spec-label">顏色</div>
+        <div class="chips" id="ordColors"></div>
+        <div id="ordSizeArea"></div>
+        <div class="pick-list" id="ordList"></div>
         <label for="ordNote" id="ordNoteLabel">備註（選填）</label>
         <input id="ordNote" type="text" maxlength="50" placeholder="其他需求">
 
@@ -389,9 +402,22 @@
     }
 
     // ════════ 通知購買（獨立模組，可整塊移除）════════
-    // 目前賣場無庫存紀錄：客人選尺碼、數量即可送出「想買」，
+    // 目前賣場無庫存紀錄：客人選顏色、尺碼、數量即可送出「想買」，
     // 是否有貨由客服回覆成交或不成交。
-    let orderItem = null;
+    // 一次一件商品，可選多組規格：先點顏色 → 複選尺碼 → 各尺碼加減數量
+    const QTY_MAX = 10;
+    let orderItem   = null;
+    let ordColors   = [];    // 這件商品的顏色
+    let ordSizes    = [];    // 這件商品的尺碼（數字由小到大；沒有尺碼時為 [''])
+    let ordPick     = {};    // { 顏色: { 尺碼: 數量 } }
+    let ordCurColor = null;  // 目前展開的顏色
+
+    function el(tag, cls, text) {
+      const e = document.createElement(tag);
+      if (cls) e.className = cls;
+      if (text != null) e.textContent = text;
+      return e;
+    }
 
     // 顏色欄：空白（或逗號、頓號）分隔，如「黑 白 粉」；空白視為一個顏色「版色」
     function splitColors(color) {
@@ -400,46 +426,134 @@
       return uniq.length ? uniq : ['版色'];
     }
 
-    function fillSelect(sel, values) {
-      sel.innerHTML = '';
-      values.forEach(function (v) {
-        const opt = document.createElement('option');
-        opt.textContent = v;
-        sel.appendChild(opt);
-      });
-    }
-
     function orderOpen(item) {
       orderItem = item;
-      const colors = splitColors(item.color);
-      fillSelect(document.getElementById('ordColor'), colors);
-
+      ordColors = splitColors(item.color);
       const nums = (String(item.size).match(/\d+/g) || []).map(Number);
       const sizes = nums.filter(function (n, i) { return nums.indexOf(n) === i; })
                         .sort(function (a, b) { return a - b; });
-      const sel = document.getElementById('ordSize');
-      sel.innerHTML = sizes.map(function (s) { return '<option>' + s + '</option>'; }).join('');
-      document.getElementById('ordSizeWrap').style.display = sizes.length ? '' : 'none';
-      document.getElementById('ordQty').value  = '1';
+      ordSizes = sizes.length ? sizes.map(String) : [''];
+      ordPick = {};
+      // 只有一個顏色時直接展開；多色時等客人點選
+      ordCurColor = ordColors.length === 1 ? ordColors[0] : null;
       document.getElementById('ordNote').value = '';
       orderDraw();
     }
 
+    function qtyOf(color, size) {
+      return (ordPick[color] && ordPick[color][size]) || 0;
+    }
+    function setQty(color, size, q) {
+      q = Math.max(0, Math.min(QTY_MAX, q));
+      if (!ordPick[color]) ordPick[color] = {};
+      if (q > 0) ordPick[color][size] = q; else delete ordPick[color][size];
+      orderDraw();
+    }
+    function colorCount(color) {
+      return ordSizes.reduce(function (s, z) { return s + qtyOf(color, z); }, 0);
+    }
+
+    // 已選清單（依顏色、尺碼順序）
+    function picks() {
+      const out = [];
+      ordColors.forEach(function (c) {
+        ordSizes.forEach(function (z) {
+          const q = qtyOf(c, z);
+          if (q > 0) out.push({ color: c, size: z, qty: q });
+        });
+      });
+      return out;
+    }
+
+    function renderColors() {
+      const box = document.getElementById('ordColors');
+      box.innerHTML = '';
+      ordColors.forEach(function (c) {
+        const n = colorCount(c);
+        const b = el('button', 'chip' + (c === ordCurColor ? ' cur' : n ? ' on' : ''), c);
+        b.type = 'button';
+        if (n) b.appendChild(el('span', 'badge', n));
+        b.onclick = function () { ordCurColor = c; orderDraw(); };
+        box.appendChild(b);
+      });
+    }
+
+    function renderSizes() {
+      const area = document.getElementById('ordSizeArea');
+      area.innerHTML = '';
+      if (!ordCurColor) {
+        area.appendChild(el('div', 'spec-hint', '👆 請先點選顏色'));
+        return;
+      }
+      const c = ordCurColor;
+      if (ordSizes[0] !== '') {
+        area.appendChild(el('div', 'spec-label', c + ' 的尺碼（可複選）'));
+        const chips = el('div', 'chips');
+        ordSizes.forEach(function (z) {
+          const b = el('button', 'chip' + (qtyOf(c, z) ? ' on' : ''), (qtyOf(c, z) ? '✔' : '') + z);
+          b.type = 'button';
+          b.onclick = function () { setQty(c, z, qtyOf(c, z) ? 0 : 1); };
+          chips.appendChild(b);
+        });
+        area.appendChild(chips);
+      }
+      // 已選尺碼的數量加減（沒有尺碼的商品：直接一組數量）
+      ordSizes.forEach(function (z) {
+        const q = qtyOf(c, z);
+        if (z !== '' && !q) return;
+        const row = el('div', 'qty-row');
+        row.appendChild(el('span', 'qn', z !== '' ? z : c + ' 數量'));
+        const st = el('div', 'stepper');
+        const minus = el('button', '', '－'); minus.type = 'button';
+        const plus  = el('button', '', '＋'); plus.type  = 'button';
+        minus.onclick = function () { setQty(c, z, q - 1); };
+        plus.onclick  = function () { setQty(c, z, q + 1); };
+        st.appendChild(minus); st.appendChild(el('span', '', q)); st.appendChild(plus);
+        row.appendChild(st);
+        area.appendChild(row);
+      });
+    }
+
+    function renderList() {
+      const box = document.getElementById('ordList');
+      box.innerHTML = '';
+      const list = picks();
+      const price = Number(orderItem.price);
+      if (!list.length) {
+        box.appendChild(el('div', 'empty', '尚未選擇尺碼'));
+        return;
+      }
+      let total = 0;
+      list.forEach(function (p) {
+        total += p.qty;
+        const row = el('div', 'row');
+        row.appendChild(el('span', '', p.color + (p.size ? ' ' + p.size : '') + ' ×' + p.qty));
+        row.appendChild(el('span', '', isNaN(price) ? '' : '$' + price * p.qty));
+        box.appendChild(row);
+      });
+      const t = el('div', 'row total');
+      t.appendChild(el('span', '', '合計 ' + total + ' 件'));
+      t.appendChild(el('span', '', isNaN(price) ? '' : '$' + price * total));
+      box.appendChild(t);
+    }
+
     function orderText() {
       const it   = orderItem;
-      const qty  = Number(document.getElementById('ordQty').value);
-      const colorShown = document.getElementById('ordColorWrap').style.display !== 'none';
-      const color = document.getElementById('ordColor').value;
-      const sizeShown = document.getElementById('ordSizeWrap').style.display !== 'none';
-      const size = document.getElementById('ordSize').value;
-      const note = document.getElementById('ordNote').value.trim();
+      const list = picks();
+      if (!list.length) return '';
+      const note  = document.getElementById('ordNote').value.trim();
       const price = Number(it.price);
       const lines = ['【購買】貨號 ' + it.id];
-      lines.push((colorShown ? '顏色：' + color + '　' : '') +
-                 (sizeShown  ? '尺碼：' + size  + '　' : '') + '數量：' + qty);
+      let total = 0;
+      ordColors.forEach(function (c) {
+        const parts = list.filter(function (p) { return p.color === c; })
+                          .map(function (p) { total += p.qty; return (p.size || '') + '×' + p.qty; });
+        if (!parts.length) return;
+        lines.push(ordSizes[0] === '' ? c + ' ' + parts[0]          // 沒有尺碼：「版色 ×1」
+                                      : c + '：' + parts.join('、'));  // 「黑：120×1、140×2」
+      });
+      lines.push('合計 ' + total + ' 件' + (isNaN(price) ? '' : ' $' + price * total));
       if (note) lines.push('備註：' + note);
-      lines.push(isNaN(price) ? '單價 $' + it.price
-                              : '單價 $' + price + '　小計 $' + price * qty);
       lines.push('是否有貨以客服回覆為準');
       lines.push('點連結可查看圖片');
       lines.push(itemUrl(it.id));
@@ -448,12 +562,17 @@
 
     function orderDraw() {
       if (!orderItem) return;
-      document.getElementById('ordText').textContent = orderText();
+      renderColors();
+      renderSizes();
+      renderList();
+      const text = orderText();
+      document.getElementById('ordText').textContent = text || '（請先選顏色與尺碼）';
       document.getElementById('ordMsg').textContent  = '';
     }
 
     function orderCopy() {
       const text = orderText();
+      if (!text) { document.getElementById('ordMsg').textContent = '請先選尺碼'; return; }
       const ok   = function () { document.getElementById('ordMsg').textContent = '已複製 ✓ 請按下方「私訊客服」'; };
       const fail = function () { document.getElementById('ordMsg').textContent = '複製被擋：請長按上方內容手動複製'; };
       if (navigator.clipboard && window.isSecureContext) {
@@ -478,10 +597,10 @@
       return ok;
     }
 
-    ['ordColor', 'ordSize', 'ordQty'].forEach(function (id) {
-      document.getElementById(id).addEventListener('change', orderDraw);
+    document.getElementById('ordNote').addEventListener('input', function () {
+      const text = orderText();
+      document.getElementById('ordText').textContent = text || '（請先選顏色與尺碼）';
     });
-    document.getElementById('ordNote').addEventListener('input', orderDraw);
     document.getElementById('ordCopy').addEventListener('click', orderCopy);
     // ════════ 通知購買 結束 ════════
   </script>
