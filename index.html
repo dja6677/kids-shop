@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>天生ㄧ對童裝 - 商品展示櫃</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: "Microsoft JhengHei", sans-serif; margin: 0; padding: 0; background: #f4f7f6; }
+
+    /* ── 分類列（凍結置頂）── */
+    .filter-bar {
+      position: sticky; top: 0; z-index: 100;
+      display: flex; gap: 8px; padding: 10px;
+      background: #f4f7f6;
+      overflow-x: auto; -webkit-overflow-scrolling: touch;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.08);
+    }
+    .filter-bar::-webkit-scrollbar { display: none; }
+    .btn {
+      padding: 8px 16px; border: 1px solid #ddd; border-radius: 25px;
+      background: white; cursor: pointer; white-space: nowrap;
+      font-size: 14px; transition: 0.2s; flex-shrink: 0;
+    }
+    .btn.active { background: #ff4d4d; color: white; border-color: #ff4d4d; }
+
+    /* ── 小圖卡片 ── */
+    .product-grid { display: flex; flex-wrap: wrap; gap: 10px; padding: 10px; }
+    .product-card {
+      background: white; width: calc(50% - 5px);
+      border-radius: 10px; overflow: hidden;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.08); cursor: pointer;
+    }
+    .product-card img { width: 100%; display: block; aspect-ratio: 1/1; object-fit: cover; background: #eee; }
+    .card-info { padding: 8px 10px 10px; }
+    .card-id   { font-size: 13px; font-weight: bold; color: #333; margin-bottom: 2px; }
+    .card-meta { font-size: 11px; color: #888; margin-bottom: 2px; }
+    .card-meta span + span { margin-left: 6px; }
+    .card-size { font-size: 11px; color: #aaa; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 4px; }
+    .card-bottom { display: flex; justify-content: space-between; align-items: center; gap: 4px; margin-top: 4px; }
+    .card-price  { color: #ff4d4d; font-weight: bold; font-size: 16px; flex-shrink: 0; }
+    .card-detail-btn {
+      font-size: 10px; padding: 3px 6px; min-width: 0;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      background: #ff4d4d; color: white;
+      border: none; border-radius: 10px; cursor: pointer;
+    }
+
+    #loading { text-align: center; margin-top: 80px; color: #666; font-size: 15px; padding: 20px; }
+
+    /* ── 大圖 View ── */
+    #largeView {
+      display: none; position: fixed; inset: 0;
+      background: #f4f7f6; z-index: 200; overflow-y: auto;
+    }
+    .large-header {
+      position: sticky; top: 0; z-index: 10;
+      display: flex; align-items: center; gap: 12px;
+      padding: 12px 15px; background: white;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.1);
+    }
+    .back-btn {
+      background: white; border: 1px solid #ddd; border-radius: 20px;
+      padding: 6px 14px; cursor: pointer; font-size: 14px; color: #333; flex-shrink: 0;
+    }
+    .large-header-id { font-size: 15px; font-weight: bold; color: #333; }
+
+    .large-content { padding: 12px; }
+
+    /* 圖片區 */
+    .large-img-wrap { position: relative; border-radius: 10px; overflow: hidden; background: #eee; }
+    .large-img-wrap img { width: 100%; display: block; transition: opacity 0.3s; }
+    .large-img-wrap img.loading { opacity: 0.5; }
+    .img-badge {
+      position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%);
+      background: rgba(0,0,0,0.55); color: white; font-size: 12px;
+      padding: 4px 14px; border-radius: 20px; pointer-events: none;
+    }
+
+    /* 商品資訊表格 */
+    .large-info { margin-top: 12px; background: white; border-radius: 10px; padding: 15px; }
+    .info-table { width: 100%; border-collapse: collapse; margin-bottom: 4px; }
+    .info-table tr { border-bottom: 1px solid #f5f5f5; }
+    .info-table tr:last-child { border-bottom: none; }
+    .info-table td { padding: 8px 4px; font-size: 14px; vertical-align: top; }
+    .info-table td:first-child { color: #999; width: 52px; white-space: nowrap; }
+    .info-table td:last-child  { color: #333; }
+    .info-price { color: #ff4d4d !important; font-weight: bold; font-size: 20px; }
+
+
+  </style>
+</head>
+<body>
+
+  <!-- ── 商品列表 View ── -->
+  <div id="listView">
+    <div class="filter-bar">
+      <button class="btn active" onclick="filter('全部', this)">全部</button>
+      <button class="btn" onclick="filter('男童', this)">男童</button>
+      <button class="btn" onclick="filter('女童', this)">女童</button>
+      <button class="btn" onclick="filter('上半身', this)">上半身</button>
+      <button class="btn" onclick="filter('下半身', this)">下半身</button>
+      <button class="btn" onclick="filter('套裝', this)">套裝</button>
+      <button class="btn" onclick="filter('洋裝', this)">洋裝</button>
+    </div>
+    <div id="loading">👕 正在為您同步店內最新款...</div>
+    <div class="product-grid" id="productGrid"></div>
+  </div>
+
+  <!-- ── 大圖 View ── -->
+  <div id="largeView">
+    <div class="large-header">
+      <button class="back-btn" onclick="closeLarge()">← 返回</button>
+      <span class="large-header-id" id="largeHeaderId"></span>
+    </div>
+    <div class="large-content">
+      <div class="large-img-wrap">
+        <img id="largeImg" src="" alt="商品圖片">
+        <div class="img-badge" id="imgBadge" style="display:none;">載入大圖中…</div>
+      </div>
+      <div class="large-info">
+        <table class="info-table">
+          <tr><td>貨號</td><td id="li-id"></td></tr>
+          <tr><td>性別</td><td id="li-gender"></td></tr>
+          <tr><td>類別</td><td id="li-cat"></td></tr>
+          <tr><td>描述</td><td id="li-desc"></td></tr>
+          <tr><td>尺碼</td><td id="li-size"></td></tr>
+          <tr><td>價格</td><td id="li-price" class="info-price"></td></tr>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const BATCH = 8;
+    let allProducts = [];
+    let filtered    = [];
+    let rendered    = 0;
+    let savedScroll = 0;
+    let currentId   = null;   // 目前開啟的大圖貨號（避免舊請求蓋掉新圖）
+
+    // GAS 資料接口（正式部署 /exec 網址；部署新版本時網址不變）
+    const API_URL = 'https://script.google.com/macros/s/AKfycbyR9Qk9BvJopOnSGc415hAYs31CO3GQ1VZ9UM3jw-uhhSx0WQVAKViQNvTyxCy3VR36/exec';
+
+    function api(params) {
+      return fetch(API_URL + '?' + new URLSearchParams(params))
+        .then(function (r) {
+          if (!r.ok) throw new Error('HTTP ' + r.status);
+          return r.json();
+        });
+    }
+
+    // ── 初始載入 ──
+    window.onload = function () {
+      api({ action: 'products' })
+        .then(function (data) {
+          allProducts = data;
+          document.getElementById('loading').style.display = 'none';
+          filtered = allProducts;
+          rendered = 0;
+          renderBatch();
+        })
+        .catch(function () {
+          document.getElementById('loading').innerText = '載入失敗，請重新整理';
+        });
+    };
+
+    // ── 分批渲染小圖 ──
+    function renderBatch() {
+      const grid = document.getElementById('productGrid');
+      if (rendered === 0) grid.innerHTML = '';
+
+      if (filtered.length === 0) {
+        grid.innerHTML = '<div style="width:100%;text-align:center;padding:40px;color:#999;">目前尚無此分類商品</div>';
+        return;
+      }
+
+      const end  = Math.min(rendered + BATCH, filtered.length);
+      const frag = document.createDocumentFragment();
+      for (let i = rendered; i < end; i++) frag.appendChild(makeCard(filtered[i]));
+      grid.appendChild(frag);
+      rendered = end;
+      if (rendered < filtered.length) setTimeout(renderBatch, 40);
+    }
+
+    function makeCard(item) {
+      const div = document.createElement('div');
+      div.className = 'product-card';
+      div.innerHTML =
+        '<img src="' + item.imgData + '" alt="' + item.id + '">' +
+        '<div class="card-info">' +
+          '<div class="card-id">' + item.id + '</div>' +
+          '<div class="card-meta">' +
+            '<span>' + item.gender   + '</span>' +
+            '<span>' + item.category + '</span>' +
+          '</div>' +
+          '<div class="card-size">尺碼：' + sizeRange(item.size) + '</div>' +
+          '<div class="card-bottom">' +
+            '<span class="card-price">$' + item.price + '</span>' +
+            '<button class="card-detail-btn">查看詳情</button>' +
+          '</div>' +
+        '</div>';
+      div.onclick = function () { openLarge(item); };
+      div.querySelector('.card-detail-btn').onclick = function (e) {
+        e.stopPropagation();
+        openLarge(item);
+      };
+      return div;
+    }
+
+    // ── 尺碼取最小～最大（如 110 120 130 → 110-130）；無數字則原樣顯示 ──
+    function sizeRange(size) {
+      const nums = String(size).match(/\d+/g);
+      if (!nums) return size;
+      const n = nums.map(Number);
+      const min = Math.min.apply(null, n);
+      const max = Math.max.apply(null, n);
+      return min === max ? String(min) : min + '-' + max;
+    }
+
+    // ── 分類過濾 ──
+    function filter(val, btn) {
+      document.querySelectorAll('.btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      if (val === '全部') {
+        filtered = allProducts;
+      } else if (val === '男童' || val === '女童') {
+        filtered = allProducts.filter(p => p.gender === val || p.gender === '中性');
+      } else {
+        filtered = allProducts.filter(p => p.category === val);
+      }
+      rendered = 0;
+      renderBatch();
+    }
+
+    // ── 開啟大圖 ──
+    function openLarge(item) {
+      savedScroll = window.scrollY;
+
+      document.getElementById('largeHeaderId').textContent = item.id;
+      document.getElementById('li-id').textContent     = item.id;
+      document.getElementById('li-gender').textContent  = item.gender;
+      document.getElementById('li-cat').textContent     = item.category;
+      document.getElementById('li-desc').textContent    = item.desc;
+      document.getElementById('li-size').textContent    = item.size;
+      document.getElementById('li-price').textContent   = '$' + item.price;
+
+      const img = document.getElementById('largeImg');
+      img.src = item.imgData;
+      img.classList.add('loading');
+      document.getElementById('imgBadge').style.display = 'block';
+
+      document.getElementById('listView').style.display  = 'none';
+      document.getElementById('largeView').style.display = 'block';
+      document.getElementById('largeView').scrollTop     = 0;
+
+      currentId = item.id;
+      if (item.fileId) {
+        const done = function () {
+          img.classList.remove('loading');
+          document.getElementById('imgBadge').style.display = 'none';
+        };
+        api({ action: 'image', id: item.fileId })
+          .then(function (res) {
+            if (currentId !== item.id) return;   // 已切到別的商品，丟棄
+            if (res && res.img) img.src = res.img;
+            done();
+          })
+          .catch(function () {
+            if (currentId === item.id) done();
+          });
+      } else {
+        img.classList.remove('loading');
+        document.getElementById('imgBadge').style.display = 'none';
+      }
+    }
+
+    // ── 返回列表 ──
+    function closeLarge() {
+      currentId = null;
+      document.getElementById('largeView').style.display  = 'none';
+      document.getElementById('listView').style.display   = 'block';
+      window.scrollTo({ top: savedScroll, behavior: 'instant' });
+    }
+
+
+  </script>
+</body>
+</html>
