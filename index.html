@@ -27,7 +27,7 @@
     /* ── 小圖卡片 ── */
     .product-grid { display: flex; flex-wrap: wrap; gap: 10px; padding: 10px; }
     .product-card {
-      background: white; width: calc(50% - 5px);
+      position: relative; background: white; width: calc(50% - 5px);
       border-radius: 10px; overflow: hidden;
       box-shadow: 0 2px 8px rgba(0,0,0,0.08); cursor: pointer;
     }
@@ -45,6 +45,15 @@
       background: #ff4d4d; color: white;
       border: none; border-radius: 10px; cursor: pointer;
     }
+
+    /* ── 收藏愛心（卡片右上角、詳情頁圖片右上角）── */
+    .fav-btn {
+      position: absolute; top: 6px; right: 6px; width: 38px; height: 38px; padding: 8px;
+      border: none; border-radius: 50%; background: rgba(255,255,255,0.88); cursor: pointer;
+    }
+    .fav-btn svg { display: block; width: 22px; height: 22px; fill: none; stroke: #666; stroke-width: 2; }
+    .fav-btn.on svg { fill: #ff4d4d; stroke: #ff4d4d; }
+    .large-img-wrap .fav-btn { top: 10px; right: 10px; width: 46px; height: 46px; padding: 12px; }
 
     #loading { text-align: center; margin-top: 80px; color: #666; font-size: 15px; padding: 20px; }
 
@@ -158,6 +167,7 @@
   <div id="listView">
     <div class="filter-bar">
       <button class="btn active" onclick="filter('全部', this)">全部</button>
+      <button class="btn" onclick="filter('收藏', this)" id="favTab">♥ 收藏</button>
       <button class="btn" onclick="filter('男童', this)">男童</button>
       <button class="btn" onclick="filter('女童', this)">女童</button>
       <button class="btn" onclick="filter('上半身', this)">上半身</button>
@@ -179,6 +189,7 @@
       <div class="large-img-wrap">
         <img id="largeImg" src="" alt="商品圖片">
         <div class="img-badge" id="imgBadge" style="display:none;">載入大圖中…</div>
+        <button class="fav-btn" id="largeFav" type="button"></button>
       </div>
       <div class="large-info">
         <table class="info-table">
@@ -264,7 +275,8 @@
       trackView();
       api({ action: 'products' })
         .then(function (data) {
-          allProducts = data;
+          allProducts = weeklyOrder(data);
+          updateFavTab();
           document.getElementById('loading').style.display = 'none';
           filtered = allProducts;
           rendered = 0;
@@ -276,13 +288,86 @@
         });
     };
 
+    // ── 每週換順序：最新一批排最前面，其他打散；每週四 0:00（台灣時間）換一次 ──
+    // 同一週內所有客人看到的順序相同。只影響顯示，不動試算表
+    function weekNo(now) {
+      // 1970/1/1 剛好是星期四，所以每 7 天的分界就是星期四 0:00
+      return Math.floor((now + 8 * 3600 * 1000) / (7 * 86400 * 1000));
+    }
+    function seedHash(text) {
+      let h = 2166136261;
+      for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619);
+      h = Math.imul(h ^ (h >>> 16), 2246822507);
+      h = Math.imul(h ^ (h >>> 13), 3266489909);
+      return (h ^ (h >>> 16)) >>> 0;
+    }
+    // 貨號開頭的日期，如 1217-W18 → 1217
+    function batchOf(item) {
+      const m = String(item.id).match(/^(\d{4})-/);
+      return m ? m[1] : '';
+    }
+    function weeklyOrder(list) {
+      if (!list.length) return list;
+      const week   = weekNo(Date.now());
+      const newest = batchOf(list[list.length - 1]);   // 新商品加在試算表最下面
+      return list
+        .map(function (p) {
+          return { p: p, old: newest && batchOf(p) === newest ? 0 : 1, key: seedHash(week + '|' + p.id) };
+        })
+        .sort(function (a, b) { return a.old - b.old || a.key - b.key; })
+        .map(function (x) { return x.p; });
+    }
+
+    // ── 收藏：只存貨號，存在客人自己的瀏覽器 ──
+    const HEART = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7.5-4.9-10-9.3C.2 8.3 1.9 4 5.8 4 8.6 4 10.7 5.6 12 7.6 13.3 5.6 15.4 4 18.2 4c3.9 0 5.6 4.3 3.8 7.7C19.5 16.1 12 21 12 21z"/></svg>';
+    let curFilter = '全部';
+    let favs = [];
+    try {
+      const saved = JSON.parse(localStorage.getItem('favs'));
+      if (Array.isArray(saved)) favs = saved.map(String);
+    } catch (e) {}
+
+    function isFav(item) { return favs.indexOf(String(item.id)) !== -1; }
+
+    function drawFav(btn, item) {
+      const on = isFav(item);
+      btn.innerHTML = HEART;
+      btn.classList.toggle('on', on);
+      btn.setAttribute('aria-label', on ? '取消收藏' : '收藏');
+      btn.setAttribute('aria-pressed', on);
+    }
+    function toggleFav(item) {
+      const id = String(item.id);
+      favs = isFav(item) ? favs.filter(function (f) { return f !== id; }) : favs.concat(id);
+      try { localStorage.setItem('favs', JSON.stringify(favs)); } catch (e) {}   // 禁用儲存時，這次瀏覽仍有效
+      updateFavTab();
+      if (curFilter === '收藏') {
+        // 收藏清單立即增減，一次畫完以免捲動位置跳掉
+        filtered = allProducts.filter(isFav);
+        const grid = document.getElementById('productGrid');
+        grid.innerHTML = '';
+        filtered.forEach(function (p) { grid.appendChild(makeCard(p)); });
+        rendered = filtered.length;
+        if (!filtered.length) renderBatch();
+      } else {
+        document.querySelectorAll('.product-card').forEach(function (c) {
+          if (c.dataset.id === id) drawFav(c.querySelector('.fav-btn'), item);
+        });
+      }
+    }
+    function updateFavTab() {
+      const n = allProducts.filter(isFav).length;   // 已下架的不算
+      document.getElementById('favTab').textContent = '♥ 收藏' + (n ? ' ' + n : '');
+    }
+
     // ── 分批渲染小圖 ──
     function renderBatch() {
       const grid = document.getElementById('productGrid');
       if (rendered === 0) grid.innerHTML = '';
 
       if (filtered.length === 0) {
-        grid.innerHTML = '<div style="width:100%;text-align:center;padding:40px;color:#999;">目前尚無此分類商品</div>';
+        grid.innerHTML = '<div style="width:100%;text-align:center;padding:40px;color:#666;">' +
+          (curFilter === '收藏' ? '還沒有收藏，點商品圖右上角的愛心就能收藏' : '目前尚無此分類商品') + '</div>';
         return;
       }
 
@@ -297,6 +382,7 @@
     function makeCard(item) {
       const div = document.createElement('div');
       div.className = 'product-card';
+      div.dataset.id = item.id;
       div.innerHTML =
         '<img src="' + item.imgData + '" alt="' + item.id + '">' +
         '<div class="card-info">' +
@@ -308,9 +394,15 @@
           '<div class="card-size">尺碼：' + sizeRange(item.size) + '</div>' +
           '<div class="card-bottom">' +
             '<span class="card-price">$' + item.price + '</span>' +
-            '<button class="card-detail-btn">查看詳情</button>' +
+            '<button class="card-detail-btn">🛒 選購</button>' +
           '</div>' +
         '</div>';
+      const fav = document.createElement('button');
+      fav.type = 'button';
+      fav.className = 'fav-btn';
+      drawFav(fav, item);
+      fav.onclick = function (e) { e.stopPropagation(); toggleFav(item); };
+      div.appendChild(fav);
       div.onclick = function () { openLarge(item); };
       div.querySelector('.card-detail-btn').onclick = function (e) {
         e.stopPropagation();
@@ -333,8 +425,11 @@
     function filter(val, btn) {
       document.querySelectorAll('.btn').forEach(b => b.classList.remove('active'));
       btn.classList.add('active');
+      curFilter = val;
       if (val === '全部') {
         filtered = allProducts;
+      } else if (val === '收藏') {
+        filtered = allProducts.filter(isFav);
       } else if (val === '男童' || val === '女童') {
         filtered = allProducts.filter(p => p.gender === val || p.gender === '中性');
       } else {
@@ -361,6 +456,10 @@
 
       document.getElementById('li-size').textContent    = item.size;
       document.getElementById('li-price').textContent   = '$' + item.price;
+
+      const fav = document.getElementById('largeFav');
+      drawFav(fav, item);
+      fav.onclick = function () { toggleFav(item); drawFav(fav, item); };
 
       const img = document.getElementById('largeImg');
       img.src = item.imgData;
