@@ -211,7 +211,7 @@
         <div class="order-step">
           <h3><span>2</span>私訊給 FB 客服</h3>
           <p>請將複製的內容私訊給 FB 客服，<b>傳送即完成下單</b>（客服確認後回覆是否成交）。</p>
-          <a class="order-btn order-fb" href="https://m.me/Profect.two">私訊客服</a>
+          <a class="order-btn order-fb" id="ordFb" href="https://m.me/Profect.two">私訊客服</a>
         </div>
       </div>
     </div>
@@ -238,8 +238,30 @@
         });
     }
 
+    // ── 瀏覽統計：背景回報給 GAS（瀏覽 view／複製 copy／私訊 msg），失敗不影響客人 ──
+    function track(type) {
+      if (location.hostname !== 'dja6677.github.io') return;   // 本機測試不計入
+      try {
+        const body = JSON.stringify({ type: type });
+        if (navigator.sendBeacon && navigator.sendBeacon(API_URL, body)) return;
+        fetch(API_URL, { method: 'POST', mode: 'no-cors', keepalive: true, body: body }).catch(function () {});
+      } catch (e) {}
+    }
+
+    // 同一支手機 30 分鐘內只算 1 次；由 ?item= 連結開啟（客服核對用）不算
+    function trackView() {
+      if (new URLSearchParams(location.search).get('item')) return;
+      try {
+        const last = Number(localStorage.getItem('lastView')) || 0;
+        if (Date.now() - last < 30 * 60 * 1000) return;
+        localStorage.setItem('lastView', String(Date.now()));
+      } catch (e) {}   // 瀏覽器禁用儲存時照常計數
+      track('view');
+    }
+
     // ── 初始載入 ──
     window.onload = function () {
+      trackView();
       api({ action: 'products' })
         .then(function (data) {
           allProducts = data;
@@ -573,7 +595,10 @@
     function orderCopy() {
       const text = orderText();
       if (!text) { document.getElementById('ordMsg').textContent = '請先選尺碼'; return; }
-      const ok   = function () { document.getElementById('ordMsg').textContent = '已複製 ✓ 請按下方「私訊客服」'; };
+      const ok   = function () {
+        document.getElementById('ordMsg').textContent = '已複製 ✓ 請按下方「私訊客服」';
+        track('copy');
+      };
       const fail = function () { document.getElementById('ordMsg').textContent = '複製被擋：請長按上方內容手動複製'; };
       if (navigator.clipboard && window.isSecureContext) {
         navigator.clipboard.writeText(text).then(ok, function () { legacyCopy(text) ? ok() : fail(); });
@@ -602,6 +627,7 @@
       document.getElementById('ordText').textContent = text || '（請先選顏色與尺碼）';
     });
     document.getElementById('ordCopy').addEventListener('click', orderCopy);
+    document.getElementById('ordFb').addEventListener('click', function () { track('msg'); });
     // ════════ 通知購買 結束 ════════
   </script>
 </body>
