@@ -168,6 +168,7 @@
     .picks-title { font-size: 17px; font-weight: bold; color: #333; }
     .staff-tools { display: flex; gap: 8px; padding: 10px 10px 0; }
     .staff-tools .btn { border-color: #333; }
+    .fav-note { padding: 10px 10px 0; color: #999; font-size: 13px; }
 
     /* ── 管理員模式提示條 ── */
     .staff-bar {
@@ -210,6 +211,8 @@
       <button class="btn" id="shareBtn" onclick="shareFavs()">🔗 產生分享連結</button>
       <button class="btn" onclick="clearFavs()">清空收藏</button>
     </div>
+    <!-- 收藏頁：瀏覽器存不住收藏時提醒 -->
+    <div class="fav-note" id="favNote" style="display:none">此瀏覽器無法保存收藏，關閉頁面後會清除</div>
     <div id="loading">👕 正在為您同步店內最新款...</div>
     <div class="product-grid" id="productGrid"></div>
   </div>
@@ -379,6 +382,17 @@
       if (Array.isArray(saved)) favs = saved.map(String);
     } catch (e) {}
 
+    // 存不住收藏的瀏覽器：無法寫入儲存，或 FB／Messenger／IG／LINE 內建瀏覽器（換頁或關閉後可能清除）
+    const weakStore = (function () {
+      if (/FBAN|FBAV|FB_IAB|FBIOS|Messenger|Instagram|Line\//i.test(navigator.userAgent)) return true;
+      try {
+        localStorage.setItem('_t', '1');
+        const ok = localStorage.getItem('_t') === '1';
+        localStorage.removeItem('_t');
+        return !ok;
+      } catch (e) { return true; }
+    })();
+
     function isFav(item) { return favs.indexOf(String(item.id)) !== -1; }
 
     function drawFav(btn, item) {
@@ -480,6 +494,7 @@
       btn.classList.add('active');
       curFilter = val;
       document.getElementById('staffTools').style.display = (staff && val === '收藏') ? 'flex' : 'none';
+      document.getElementById('favNote').style.display = (weakStore && val === '收藏') ? 'block' : 'none';
       if (val === '全部') {
         filtered = allProducts;
       } else if (val === '收藏') {
@@ -600,8 +615,14 @@
       return true;
     }
 
+    // 回到完整賣場：同一頁切換、不重新載入，FB 內建瀏覽器裡的收藏才不會不見
     function leavePicks() {
-      location.href = location.pathname;   // 回到完整賣場
+      document.getElementById('picksHead').style.display = 'none';
+      document.querySelector('.filter-bar').style.display = '';
+      try { history.replaceState(null, '', location.pathname); } catch (e) {}   // 網址去掉 ?items=
+      updateFavTab();
+      filter('全部', document.querySelector('.filter-bar .btn'));
+      window.scrollTo(0, 0);
     }
 
     // 管理員：依收藏產生連結（只放目前上架中的，照收藏先後）
