@@ -159,9 +159,25 @@
       padding: 10px 18px; border-radius: 20px; font-size: 14px;
     }
 
+
+    /* ── 管理員模式提示條 ── */
+    .staff-bar {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 8px 12px; background: #333; color: #ffd54f; font-size: 14px; font-weight: bold;
+    }
+    .staff-bar button {
+      padding: 4px 12px; border: 1px solid #ffd54f; border-radius: 15px;
+      background: transparent; color: #ffd54f; font-size: 13px; cursor: pointer;
+    }
   </style>
 </head>
 <body>
+
+  <!-- ── 管理員模式提示條（管理員前台網址 ?staff=1 開啟時顯示）── -->
+  <div class="staff-bar" id="staffBar" style="display:none">
+    <span>🔧 管理員模式（不計數據）</span>
+    <button onclick="endStaff()">結束</button>
+  </div>
 
   <!-- ── 商品列表 View ── -->
   <div id="listView">
@@ -249,9 +265,25 @@
         });
     }
 
+    // ── 管理員模式：用 ?staff=1 開過一次，這個瀏覽器就記住，不計入瀏覽統計 ──
+    let staff = false;
+    try {
+      if (new URLSearchParams(location.search).get('staff') === '1') localStorage.setItem('staff', '1');
+      staff = localStorage.getItem('staff') === '1';
+    } catch (e) {}
+    if (!staff && new URLSearchParams(location.search).get('staff') === '1') staff = true;   // 禁用儲存時只在這次有效
+
+    function endStaff() {
+      try { localStorage.removeItem('staff'); } catch (e) {}
+      const q = new URLSearchParams(location.search);
+      q.delete('staff');
+      location.href = location.pathname + (q.toString() ? '?' + q : '');
+    }
+
     // ── 瀏覽統計：背景回報給 GAS（瀏覽 view／複製 copy／私訊 msg），失敗不影響客人 ──
     function track(type) {
       if (location.hostname !== 'dja6677.github.io') return;   // 本機測試不計入
+      if (staff) return;                                         // 管理員模式不計入
       try {
         const body = JSON.stringify({ type: type });
         if (navigator.sendBeacon && navigator.sendBeacon(API_URL, body)) return;
@@ -272,6 +304,7 @@
 
     // ── 初始載入 ──
     window.onload = function () {
+      if (staff) document.getElementById('staffBar').style.display = 'flex';
       trackView();
       api({ action: 'products' })
         .then(function (data) {
