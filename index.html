@@ -160,6 +160,15 @@
     }
 
 
+    /* ── 推薦連結：推薦頁標題、管理員工具列 ── */
+    .picks-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 12px; background: #fff; box-shadow: 0 2px 6px rgba(0,0,0,0.08);
+    }
+    .picks-title { font-size: 17px; font-weight: bold; color: #333; }
+    .staff-tools { display: flex; gap: 8px; padding: 10px 10px 0; }
+    .staff-tools .btn { border-color: #333; }
+
     /* ── 管理員模式提示條 ── */
     .staff-bar {
       display: flex; align-items: center; justify-content: space-between; gap: 8px;
@@ -190,6 +199,16 @@
       <button class="btn" onclick="filter('下半身', this)">下半身</button>
       <button class="btn" onclick="filter('套裝', this)">套裝</button>
       <button class="btn" onclick="filter('洋裝', this)">洋裝</button>
+    </div>
+    <!-- 推薦頁（?items= 開啟時顯示，取代分類列）-->
+    <div class="picks-head" id="picksHead" style="display:none">
+      <span class="picks-title">為您挑選的推薦款</span>
+      <button class="btn active" onclick="leavePicks()">看全部商品</button>
+    </div>
+    <!-- 管理員在「♥ 收藏」頁才看得到 -->
+    <div class="staff-tools" id="staffTools" style="display:none">
+      <button class="btn" id="shareBtn" onclick="shareFavs()">🔗 產生分享連結</button>
+      <button class="btn" onclick="clearFavs()">清空收藏</button>
     </div>
     <div id="loading">👕 正在為您同步店內最新款...</div>
     <div class="product-grid" id="productGrid"></div>
@@ -313,7 +332,7 @@
           document.getElementById('loading').style.display = 'none';
           filtered = allProducts;
           rendered = 0;
-          renderBatch();
+          if (!startPicks()) renderBatch();
           openFromUrl();
         })
         .catch(function () {
@@ -400,7 +419,8 @@
 
       if (filtered.length === 0) {
         grid.innerHTML = '<div style="width:100%;text-align:center;padding:40px;color:#666;">' +
-          (curFilter === '收藏' ? '還沒有收藏，點商品圖右上角的愛心就能收藏' : '目前尚無此分類商品') + '</div>';
+          (curFilter === '收藏' ? '還沒有收藏，點商品圖右上角的愛心就能收藏' :
+           curFilter === '推薦' ? '這些商品已售完，歡迎看看其他款' : '目前尚無此分類商品') + '</div>';
         return;
       }
 
@@ -459,6 +479,7 @@
       document.querySelectorAll('.btn').forEach(b => b.classList.remove('active'));
       btn.classList.add('active');
       curFilter = val;
+      document.getElementById('staffTools').style.display = (staff && val === '收藏') ? 'flex' : 'none';
       if (val === '全部') {
         filtered = allProducts;
       } else if (val === '收藏') {
@@ -553,6 +574,77 @@
       const item = allProducts.find(function (p) { return String(p.id) === id; });
       if (item) openLarge(item, true);
       else toast('商品 ' + id + ' 已下架或不存在');
+    }
+
+    // ════════ 推薦連結（獨立模組）════════
+    // 管理員在「♥ 收藏」頁產生 ?items=貨號1,貨號2 連結貼給客人；客人打開只看到這幾件。
+    // 只產生連結，不改任何資料、不另外統計。已下架的不放進連結，打開時也略過。
+
+    // 客人打開推薦連結：只顯示這幾件，照連結裡的順序；回傳 true 表示進入推薦頁
+    function startPicks() {
+      const raw = new URLSearchParams(location.search).get('items');
+      if (raw === null) return false;
+      const ids = raw.split(',').map(function (t) { return t.trim(); }).filter(Boolean);
+      const byId = {};
+      allProducts.forEach(function (p) { byId[String(p.id)] = p; });
+      const seen = {};
+      filtered = [];
+      ids.forEach(function (id) {
+        if (byId[id] && !seen[id]) { seen[id] = true; filtered.push(byId[id]); }   // 已下架或不存在：略過
+      });
+      curFilter = '推薦';
+      document.querySelector('.filter-bar').style.display = 'none';
+      document.getElementById('picksHead').style.display = 'flex';
+      rendered = 0;
+      renderBatch();
+      return true;
+    }
+
+    function leavePicks() {
+      location.href = location.pathname;   // 回到完整賣場
+    }
+
+    // 管理員：依收藏產生連結（只放目前上架中的，照收藏先後）
+    function shareFavs() {
+      const listed = {};
+      allProducts.forEach(function (p) { listed[String(p.id)] = true; });
+      const ids = favs.filter(function (id) { return listed[id]; });
+      if (!ids.length) { toast('收藏裡沒有上架中的商品'); return; }
+      const url = location.origin + location.pathname + '?items=' + ids.map(encodeURIComponent).join(',');
+      const btn = document.getElementById('shareBtn');
+      const ok = function () {
+        btn.textContent = '已複製 ✓（' + ids.length + ' 件）';
+        setTimeout(function () { btn.textContent = '🔗 產生分享連結'; }, 2000);
+      };
+      const fail = function () { window.prompt('複製被擋，請手動複製這個連結：', url); };
+      if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(url).then(ok, function () { picksCopy(url) ? ok() : fail(); });
+      } else {
+        picksCopy(url) ? ok() : fail();
+      }
+    }
+    function picksCopy(text) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.opacity  = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      let ok = false;
+      try { ok = document.execCommand('copy'); } catch (e) {}
+      document.body.removeChild(ta);
+      return ok;
+    }
+
+    // 管理員：清空收藏（含已下架的），避免下次幫別的客人挑時混在一起
+    function clearFavs() {
+      if (!favs.length) { toast('收藏已經是空的'); return; }
+      if (!confirm('確定清空全部收藏？')) return;
+      favs = [];
+      try { localStorage.removeItem('favs'); } catch (e) {}
+      updateFavTab();
+      filter('收藏', document.getElementById('favTab'));
     }
 
     // ════════ 通知購買（獨立模組，可整塊移除）════════
