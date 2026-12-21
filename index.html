@@ -192,6 +192,7 @@
   <!-- ── 商品列表 View ── -->
   <div id="listView">
     <div class="filter-bar">
+      <button class="btn" onclick="filter('推薦', this)" id="picksTab" style="display:none">⭐ 推薦</button>
       <button class="btn active" onclick="filter('全部', this)">全部</button>
       <button class="btn" onclick="filter('收藏', this)" id="favTab">♥ 收藏</button>
       <button class="btn" onclick="filter('男童', this)">男童</button>
@@ -497,6 +498,8 @@
       document.getElementById('favNote').style.display = (weakStore && val === '收藏') ? 'block' : 'none';
       if (val === '全部') {
         filtered = allProducts;
+      } else if (val === '推薦') {
+        filtered = picksList.slice();
       } else if (val === '收藏') {
         filtered = allProducts.filter(isFav);
       } else if (val === '男童' || val === '女童') {
@@ -595,6 +598,8 @@
     // 管理員在「♥ 收藏」頁產生 ?items=貨號1,貨號2 連結貼給客人；客人打開只看到這幾件。
     // 只產生連結，不改任何資料、不另外統計。已下架的不放進連結，打開時也略過。
 
+    let picksList = [];   // 推薦連結裡上架中的商品（這次瀏覽期間可從「⭐ 推薦」回來看）
+
     // 客人打開推薦連結：只顯示這幾件，照連結裡的順序；回傳 true 表示進入推薦頁
     function startPicks() {
       const raw = new URLSearchParams(location.search).get('items');
@@ -604,6 +609,7 @@
       allProducts.forEach(function (p) { byId[String(p.id)] = p; });
       const seen = {};
       filtered = [];
+      picksList = filtered;
       ids.forEach(function (id) {
         if (byId[id] && !seen[id]) { seen[id] = true; filtered.push(byId[id]); }   // 已下架或不存在：略過
       });
@@ -621,8 +627,10 @@
       document.querySelector('.filter-bar').style.display = '';
       try { history.replaceState(null, '', location.pathname); } catch (e) {}   // 網址去掉 ?items=
       updateFavTab();
-      filter('全部', document.querySelector('.filter-bar .btn'));
+      document.getElementById('picksTab').style.display = '';   // 分類列最前面多「⭐ 推薦」
+      filter('全部', document.querySelector('.filter-bar .btn:not(#picksTab)'));
       window.scrollTo(0, 0);
+      toast('推薦款在上方「⭐ 推薦」，隨時可以回來看');
     }
 
     // 管理員：依收藏產生連結（只放目前上架中的，照收藏先後）
